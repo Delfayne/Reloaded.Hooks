@@ -88,6 +88,11 @@ namespace Reloaded.Hooks.Tools
 
         private static string SetAddress(nuint address) => $"org {address}";
 
+        // On x64, keep the pointer below 0x80000000 so an absolute jump or call through it assembles to
+        // 7 bytes. A higher address doesn't fit the instruction's sign-extended 32-bit address field,
+        // which forces an 8-byte encoding.
+        private static nuint GetSlotMaxAddress(bool is64bit) => is64bit ? (nuint)Int32.MaxValue : UInt32.MaxValue;
+
         /// <summary>
         /// Writes a pointer to a given target address in unmanaged, non-reclaimable memory.
         /// </summary>
@@ -193,11 +198,7 @@ namespace Reloaded.Hooks.Tools
         /// <param name="is64bit">True to generate x64 code, else false (x86 code).</param>
         public static string GetAbsoluteJumpMnemonics(nuint target, bool is64bit)
         {
-            // On x64, allocate the pointer below 0x80000000 so the jump assembles to 7 bytes. A higher
-            // address doesn't fit the jump's sign-extended 32-bit address field, which forces an
-            // 8-byte encoding.
-            nuint maxAddress = is64bit ? (nuint)Int32.MaxValue : UInt32.MaxValue;
-            var buffer = FindOrCreateBufferInRange(IntPtr.Size, 1, maxAddress);
+            var buffer = FindOrCreateBufferInRange(IntPtr.Size, 1, GetSlotMaxAddress(is64bit));
             nuint functionPointer = buffer.Add(ref target);
 
             if (is64bit) return "jmp qword [qword " + functionPointer + "]";
@@ -211,7 +212,7 @@ namespace Reloaded.Hooks.Tools
         /// <param name="is64bit">True to generate x64 code, else false (x86 code).</param>
         public static string GetAbsoluteCallMnemonics(nuint target, bool is64bit)
         {
-            var buffer = FindOrCreateBufferInRange(IntPtr.Size, 1, UInt32.MaxValue);
+            var buffer = FindOrCreateBufferInRange(IntPtr.Size, 1, GetSlotMaxAddress(is64bit));
             nuint functionPointer = buffer.Add(ref target);
 
             if (is64bit) return "call qword [qword " + functionPointer + "]";
